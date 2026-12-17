@@ -1,0 +1,28 @@
+# Synthetic signal for testing ONLY. Motion is imposed, not a PI model.
+# Reference: U_peak=0.30 V, gap=10 nm, axis=z. Other inputs change the result.
+# The +1 charge moves along z. Volume is 100000 A^3. chi'=0.6, loss=0.009.
+units real
+atom_style charge
+boundary p p p
+region acbox block 0 50 0 50 0 40
+create_box 2 acbox
+create_atoms 1 single 20 25 21
+create_atoms 2 single 20 25 20
+mass * 10
+set type 1 charge 1
+set type 2 charge -1
+group positive type 1
+pair_style zero 5
+pair_coeff * *
+timestep 1.0
+thermo 100000
+variable cycles index 12
+variable U index 0.30
+variable gap index 10
+variable out index check.dat
+variable theta equal 2*PI*step*dt/100000.0
+variable scale equal 8.8541878128e-12*3.0e7*1.0e-25/1.602176634e-29
+variable shift equal v_scale*(0.60*cos(v_theta)+0.009*sin(v_theta))
+variable speed equal v_scale*(2*PI/100000.0)*(-0.60*sin(v_theta)+0.009*cos(v_theta))
+fix signal positive move variable NULL NULL v_shift NULL NULL v_speed units box
+include ac10.in

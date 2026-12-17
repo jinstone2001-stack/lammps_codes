@@ -1,0 +1,23 @@
+# Example driver for an equilibrated, periodic, fixed-charge FULL PI system.
+# Replace the filename and restore the settings of your original simulation.
+# This example assumes a restart in units real, with /coul/long and PPPM.
+# If using another solver, constraints, hybrid pair styles, etc., restore them here.
+variable rst     index pi_equilibrated.restart
+variable tempK   index 300
+variable dampfs  index 100
+variable dtfs    index 1.0
+variable pre     index 100000
+
+units real
+atom_style full
+boundary p p p
+read_restart ${rst}
+kspace_style pppm 1.0e-5
+timestep ${dtfs}
+thermo 10000
+thermo_style custom step time temp vol density pe ke etotal
+fix piNVT all nvt temp ${tempK} ${tempK} ${dampfs}
+# Short field-free settling stage. Verify the initial model is equilibrated.
+run ${pre}
+include ac10.in
+unfix piNVT

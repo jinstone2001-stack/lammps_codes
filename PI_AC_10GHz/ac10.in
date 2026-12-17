@@ -1,0 +1,66 @@
+# 10 GHz, fixed-charge neutral bulk PI, 3D periodic, units real, fixed dt.
+# Include once while the equilibrated fixed-volume integrator is active.
+# Example: lmp -in in.pi -var U 0.30 -var gap 10 -var out ac030.dat
+# Use U in V with gap in nm, OR use a peak field Epeak in V/Angstrom.
+variable U      index -1
+variable gap    index -1
+variable kind   index peak
+variable Epeak  index -1
+variable axis   index z
+variable cycles index 60
+variable stride index 10
+variable out    index ac10.dat
+
+if "${axis} != x && ${axis} != y && ${axis} != z" then &
+  "print 'axis must be x, y or z'" "quit 1"
+if "${kind} != peak && ${kind} != rms && ${kind} != pp" then &
+  "print 'kind must be peak, rms or pp'" "quit 1"
+if "${Epeak} <= 0 && (${U} <= 0 || ${gap} <= 0)" then &
+  "print 'Use -var U volts -var gap nanometers or -var Epeak volts_per_Angstrom'" "quit 1"
+variable acFactor equal 1.0
+if "${kind} == rms" then "variable acFactor equal sqrt(2.0)"
+if "${kind} == pp"  then "variable acFactor equal 0.5"
+if "${Epeak} > 0 && (${U} != -1 || ${gap} != -1 || ${kind} != peak)" then &
+  "print 'Use Epeak alone, without U, gap or kind'" "quit 1"
+if "${Epeak} > 0" then "variable acAmp equal v_Epeak" &
+    else "variable acAmp equal v_U*v_acFactor/(10.0*v_gap)"
+
+# 1/(10 GHz) = 100 ps = 100000 fs. Require a uniform integer cycle grid.
+variable acPeriod equal 100000.0
+variable acSPP equal v_acPeriod/dt/v_stride
+if "${stride} <= 0 || ${cycles} <= 0 || ${cycles} != $(floor(v_cycles)) || ${stride} != $(floor(v_stride))" then &
+  "print 'cycles and stride must be positive integers'" "quit 1"
+if "$(abs(v_acSPP-round(v_acSPP))) > 1.0e-6 || ${acSPP} < 32" then &
+  "print 'Choose dt and stride so each period has an integer >=32 samples'" "quit 1"
+variable acCharge equal charge(all)
+if "$(abs(v_acCharge)) > 1.0e-5" then &
+  "print 'Nonzero net charge. Check the PI atom charges.'" "quit 1"
+
+# Freeze the starting step as a number. No reset_timestep is needed.
+variable acStart equal $(step:%.0f)
+variable acTime equal (step-v_acStart)*dt
+variable acWave equal v_acAmp*cos(2.0*PI*v_acTime/v_acPeriod)
+variable acEx equal 0.0
+variable acEy equal 0.0
+variable acEz equal 0.0
+if "${axis} == x" then "variable acEx equal v_acWave"
+if "${axis} == y" then "variable acEy equal v_acWave"
+if "${axis} == z" then "variable acEz equal v_acWave"
+
+fix acDrive all efield v_acEx v_acEy v_acEz
+compute acM all dipole
+compute acTemp all temp
+variable acVol equal vol
+# Record synchronous instantaneous values, not a running average.
+fix acRecord all ave/time ${stride} 1 ${stride} v_acTime v_acVol c_acTemp &
+    c_acM[1] c_acM[2] c_acM[3] v_acEx v_acEy v_acEz &
+    file ${out} format " %.15g" &
+    title1 "# Bulk fixed charges, 10 GHz, units real, instantaneous samples" &
+    title2 "# step  t_fs  Vol_A3  T_K  Mx_eA  My_eA  Mz_eA  Ex_VA  Ey_VA  Ez_VA"
+variable acSteps equal round(v_cycles*v_acPeriod/dt)
+print "PI AC 10 GHz, axis=${axis}, peak=$(v_acAmp:%.15g) V/A, ${cycles} cycles"
+run ${acSteps}
+unfix acRecord
+unfix acDrive
+uncompute acM
+uncompute acTemp
